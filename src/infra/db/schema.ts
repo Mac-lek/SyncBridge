@@ -46,6 +46,14 @@ export const externalMappings = pgTable(
     entityType: text("entity_type").notNull(), // 'issue' | 'comment' | ...
     externalId: text("external_id").notNull(), // GitHub's node_id or numeric id, as a string
     internalId: uuid("internal_id").notNull(),
+    /**
+     * The timestamp GitHub attached to the last event we actually applied --
+     * not the time we received it. This is the monotonic guard: an inbound
+     * event only gets applied if its own updated_at is newer than this value
+     * (see applyIssueEvent). Delivery order is not trustworthy; this column
+     * is, because GitHub assigns it when the edit actually happens.
+     */
+    externalUpdatedAt: timestamp("external_updated_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     unique("uq_mapping_external").on(table.connectionId, table.entityType, table.externalId),

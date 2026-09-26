@@ -1,0 +1,1 @@
+ALTER TABLE "external_mappings" ADD COLUMN "external_updated_at" timestamp with time zone NOT NULL;
