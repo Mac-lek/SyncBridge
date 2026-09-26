@@ -58,6 +58,7 @@ describe("applyIssueEvent idempotency", () => {
       sequenceId: 42,
       title: "Original title",
       body: "Original body",
+      externalUpdatedAt: new Date("2026-01-01T00:00:00Z"),
       ...overrides,
     };
   }
