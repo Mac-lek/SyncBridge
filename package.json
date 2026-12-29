@@ -10,6 +10,7 @@
     "test:watch": "jest --runInBand --watch",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/infra/db/migrate.ts",
+    "import": "tsx src/scripts/import-github.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
