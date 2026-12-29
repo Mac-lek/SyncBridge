@@ -9,6 +9,7 @@ export class ZombieCommitError extends Error {}
 export interface PageItem {
   sequenceId: number;
   title: string;
+  body: string | null;
   externalId: string; // GitHub's node_id; the same identity inbound events use
   externalUrl: string; // GitHub's html_url
   /** GitHub's updated_at for this issue: seeds the monotonic guard (see below). */
@@ -56,7 +57,7 @@ export async function commitBatch(db: Database, batch: LeasedBatch, projectId: s
       // historical page. The import never overwrites.
       const [created] = await tx
         .insert(issues)
-        .values({ projectId, sequenceId: item.sequenceId, title: item.title })
+        .values({ projectId, sequenceId: item.sequenceId, title: item.title, body: item.body })
         .onConflictDoNothing()
         .returning({ id: issues.id });
 
