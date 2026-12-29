@@ -129,6 +129,21 @@ describe("RabbitMQ messaging", () => {
     expect(await depth(names.inboundQueue)).toBe(0);
   });
 
+  it("keeps the GitHub URL on an event that travels through the queue", async () => {
+    await startConsumer(await newChannel(), {
+      prefix,
+      handler: async (event) => {
+        await applyIssueEvent(db, event);
+      },
+    });
+
+    const externalUrl = "https://github.com/acme/repo/issues/42";
+    await publisher.publishIssueEvent(makeEvent({ externalUrl }));
+
+    await waitFor(async () => (await db.select().from(schema.externalMappings)).length === 1);
+    expect((await db.select().from(schema.externalMappings))[0]?.externalUrl).toBe(externalUrl);
+  });
+
   // ---------------------------------------------------------------------
   // At-least-once delivery, and why the consumer must be idempotent
   // ---------------------------------------------------------------------

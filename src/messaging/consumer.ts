@@ -1,18 +1,6 @@
 import type { ConfirmChannel, ConsumeMessage } from "amqplib";
-import { z } from "zod";
-import type { IssueEvent } from "../sync/inbound/apply-issue-event";
+import { issueEventSchema, type IssueEvent } from "../sync/inbound/issue-event.schema";
 import { topologyNames } from "./topology";
-
-const issueEventSchema = z.object({
-  idempotencyKey: z.string().min(1),
-  connectionId: z.string().uuid(),
-  externalId: z.string().min(1),
-  projectId: z.string().uuid(),
-  sequenceId: z.number().int(),
-  title: z.string(),
-  body: z.string().nullable(),
-  externalUpdatedAt: z.string().datetime().transform((s) => new Date(s)),
-});
 
 export interface ConsumerOptions {
   prefix: string;
