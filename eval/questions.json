@@ -1,0 +1,144 @@
+{
+  "project": "sindresorhus/is",
+  "questions": [
+    {
+      "question": "The number-in-a-string check says yes to blank spaces",
+      "expected": [
+        109
+      ]
+    },
+    {
+      "question": "My frontend app won't build because a Node core module is missing",
+      "expected": [
+        83,
+        57
+      ]
+    },
+    {
+      "question": "Installing says the package doesn't exist",
+      "expected": [
+        121,
+        45
+      ]
+    },
+    {
+      "question": "The failure message calls an undefined value a list",
+      "expected": [
+        131,
+        134
+      ]
+    },
+    {
+      "question": "After upgrading, the compiler can no longer locate the library",
+      "expected": [
+        179
+      ]
+    },
+    {
+      "question": "Just importing this changes a global object and breaks RxJS",
+      "expected": [
+        72
+      ]
+    },
+    {
+      "question": "My bundle is huge even though I only use one helper",
+      "expected": [
+        223
+      ]
+    },
+    {
+      "question": "An uploaded file isn't recognised as binary data",
+      "expected": [
+        222
+      ]
+    },
+    {
+      "question": "Check that a string is one of the members of an enum",
+      "expected": [
+        148
+      ]
+    },
+    {
+      "question": "Jest can't load the library in my test suite",
+      "expected": [
+        201
+      ]
+    },
+    {
+      "question": "In the else branch of the web address check, TypeScript gets the type wrong",
+      "expected": [
+        212
+      ]
+    },
+    {
+      "question": "I want to write my own error text when a check fails",
+      "expected": [
+        144
+      ]
+    },
+    {
+      "question": "Tell minus zero apart from zero",
+      "expected": [
+        211
+      ]
+    },
+    {
+      "question": "Make sure every item in a list is text",
+      "expected": [
+        112
+      ]
+    },
+    {
+      "question": "Let a value be missing, but validate it when it is there",
+      "expected": [
+        111,
+        218
+      ]
+    },
+    {
+      "question": "NaN passes as a number",
+      "expected": [
+        63,
+        160
+      ]
+    },
+    {
+      "question": "Can we stop supporting old runtime versions?",
+      "expected": [
+        41,
+        170
+      ]
+    },
+    {
+      "question": "The compiler reports the same names declared twice after adding this dependency",
+      "expected": [
+        130
+      ]
+    },
+    {
+      "question": "Is an object made by exactly this class and not by a subclass?",
+      "expected": [
+        36,
+        199
+      ]
+    },
+    {
+      "question": "Detect a weak reference",
+      "expected": [
+        143
+      ]
+    },
+    {
+      "question": "What rules decide whether a proposed new check gets added?",
+      "expected": [
+        55
+      ]
+    },
+    {
+      "question": "npm keeps asking for donations when I install",
+      "expected": [
+        142
+      ]
+    }
+  ]
+}

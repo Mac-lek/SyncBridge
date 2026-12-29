@@ -13,6 +13,7 @@
     "import": "tsx src/scripts/import-github.ts",
     "embed": "tsx src/scripts/embed.ts",
     "search": "tsx src/scripts/search.ts",
+    "eval": "tsx src/scripts/evaluate.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
