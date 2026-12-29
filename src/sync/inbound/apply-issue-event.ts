@@ -2,18 +2,9 @@ import { eq, and, lt, sql } from "drizzle-orm";
 import type { Database } from "../../infra/db/client";
 import { withTransaction } from "../../infra/db/client";
 import { externalMappings, issues, processedEvents } from "../../infra/db/schema";
+import type { IssueEvent } from "./issue-event.schema";
 
-export interface IssueEvent {
-  idempotencyKey: string; // e.g. "github:<X-GitHub-Delivery>"
-  connectionId: string;
-  externalId: string; // GitHub's node_id for the issue
-  projectId: string;
-  sequenceId: number;
-  title: string;
-  body: string | null;
-  externalUpdatedAt: Date; // GitHub's issue.updated_at -- when the edit actually happened, not when we received it
-  externalUrl?: string | null; // GitHub's issue.html_url; display-only, absent => keep whatever we already stored
-}
+export type { IssueEvent };
 
 export type ApplyResult =
   | { outcome: "applied"; issueId: string }

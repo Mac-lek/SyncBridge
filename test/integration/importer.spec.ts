@@ -384,6 +384,7 @@ describe("importer: leases, fencing, and atomic commits", () => {
     });
 
     expect(await db.select().from(schema.issues)).toHaveLength(2);
+    expect((await db.select().from(schema.issues)).map((i) => i.body).sort()).toEqual(["body of one", "body of two"]);
     expect(await getBatch(leased!.id)).toMatchObject({ status: "completed", itemCount: 2 });
 
     const next = (await db.select().from(schema.importBatches).where(eq(schema.importBatches.jobId, jobId))).find(
