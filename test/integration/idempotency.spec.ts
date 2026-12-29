@@ -19,6 +19,8 @@ async function countRows(db: ReturnType<typeof drizzle<typeof schema>>, table: P
  * the database here would hide the exact thing we're testing: real
  * transaction/constraint behavior under concurrency.
  */
+const CONNECTION = randomUUID();
+
 describe("applyIssueEvent idempotency", () => {
   let container: StartedPostgreSqlContainer;
   let pool: Pool;
@@ -113,5 +115,67 @@ describe("applyIssueEvent idempotency", () => {
 
     const [issue] = await db.select().from(schema.issues).where(eq(schema.issues.sequenceId, 42));
     expect(issue?.title).toBe("Original title");
+  });
+
+  it("counts every redelivery on the ledger row, even when they race", async () => {
+    const event = makeEvent();
+
+    await Promise.all(Array.from({ length: 10 }, () => applyIssueEvent(db, event)));
+
+    // 1 applied + 9 duplicates. If the increment were read-then-write in app
+    // code, concurrent duplicates would overwrite each other and this would be < 9.
+    const [row] = await db
+      .select()
+      .from(schema.processedEvents)
+      .where(eq(schema.processedEvents.idempotencyKey, event.idempotencyKey));
+    expect(row?.duplicateCount).toBe(9);
+  });
+
+  it("stores the GitHub URL, and an event without one does not erase it", async () => {
+    const url = "https://github.com/acme/repo/issues/42";
+    await applyIssueEvent(db, makeEvent({ connectionId: CONNECTION, externalUrl: url }));
+
+    // A later, newer event that carries no URL (e.g. from a source that omits it).
+    await applyIssueEvent(
+      db,
+      makeEvent({ connectionId: CONNECTION, externalUpdatedAt: new Date("2026-02-01T00:00:00Z") }),
+    );
+
+    const [mapping] = await db.select().from(schema.externalMappings);
+    expect(mapping?.externalUrl).toBe(url);
+    expect(mapping?.externalUpdatedAt).toEqual(new Date("2026-02-01T00:00:00Z")); // it did apply
+  });
+
+  describe("ledger outcome", () => {
+    const ledger = async (key: string) =>
+      (await db.select().from(schema.processedEvents).where(eq(schema.processedEvents.idempotencyKey, key)))[0];
+
+    it("records 'applied' with the issue it created", async () => {
+      const event = makeEvent();
+      const result = await applyIssueEvent(db, event);
+
+      expect((await ledger(event.idempotencyKey))?.result).toEqual({
+        entityType: "issue",
+        externalId: event.externalId,
+        outcome: "applied",
+        issueId: result.outcome === "applied" ? result.issueId : undefined,
+      });
+    });
+
+    it("records 'stale_skipped' when an older event arrives late", async () => {
+      await applyIssueEvent(db, makeEvent({ connectionId: CONNECTION, externalUpdatedAt: new Date("2026-02-01T00:00:00Z") }));
+      const late = makeEvent({ connectionId: CONNECTION, externalUpdatedAt: new Date("2026-01-01T00:00:00Z") });
+
+      expect((await applyIssueEvent(db, late)).outcome).toBe("stale_skipped");
+      expect((await ledger(late.idempotencyKey))?.result).toMatchObject({ outcome: "stale_skipped" });
+    });
+
+    it("a duplicate delivery leaves the original outcome untouched", async () => {
+      const event = makeEvent();
+      await applyIssueEvent(db, event);
+      await applyIssueEvent(db, event);
+
+      expect((await ledger(event.idempotencyKey))?.result).toMatchObject({ outcome: "applied" });
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { eq, and, lt } from "drizzle-orm";
+import { eq, and, lt, sql } from "drizzle-orm";
 import type { Database } from "../../infra/db/client";
 import { withTransaction } from "../../infra/db/client";
 import { externalMappings, issues, processedEvents } from "../../infra/db/schema";
@@ -12,6 +12,7 @@ export interface IssueEvent {
   title: string;
   body: string | null;
   externalUpdatedAt: Date; // GitHub's issue.updated_at -- when the edit actually happened, not when we received it
+  externalUrl?: string | null; // GitHub's issue.html_url; display-only, absent => keep whatever we already stored
 }
 
 export type ApplyResult =
@@ -53,72 +54,112 @@ export type ApplyResult =
  */
 export async function applyIssueEvent(db: Database, event: IssueEvent): Promise<ApplyResult> {
   return withTransaction(db, async (tx) => {
-    const inserted = await tx
-      .insert(processedEvents)
-      .values({ idempotencyKey: event.idempotencyKey, result: { entityType: "issue", externalId: event.externalId } })
-      .onConflictDoNothing()
-      .returning({ idempotencyKey: processedEvents.idempotencyKey });
+    const result = await applyInTransaction(tx, event);
 
-    if (inserted.length === 0) {
-      // Someone (maybe us, on a previous attempt; maybe a concurrent worker)
-      // already committed this exact event. Nothing left to do.
-      return { outcome: "duplicate_skipped" };
-    }
-
-    const [mapping] = await tx
-      .select()
-      .from(externalMappings)
-      .where(
-        and(
-          eq(externalMappings.connectionId, event.connectionId),
-          eq(externalMappings.entityType, "issue"),
-          eq(externalMappings.externalId, event.externalId),
-        ),
-      );
-
-    if (mapping) {
-      const advanced = await tx
-        .update(externalMappings)
-        .set({ externalUpdatedAt: event.externalUpdatedAt })
-        .where(and(eq(externalMappings.id, mapping.id), lt(externalMappings.externalUpdatedAt, event.externalUpdatedAt)))
-        .returning({ id: externalMappings.id });
-
-      if (advanced.length === 0) {
-        // This event is older than the state we already have -- e.g.
-        // update(t1) arriving after update(t2) already applied. Applying it
-        // would silently revert the issue to stale content, so we drop it.
-        return { outcome: "stale_skipped" };
-      }
-
+    // The ledger row was inserted BEFORE we knew the outcome (the insert is
+    // what claims the event), so its `result` is filled in now, still inside
+    // the same transaction: the outcome is recorded if and only if the work
+    // it describes committed. A duplicate must NOT overwrite it -- the row
+    // describes what happened when the event was first processed.
+    if (result.outcome !== "duplicate_skipped") {
       await tx
-        .update(issues)
-        .set({ title: event.title, body: event.body, updatedAt: new Date() })
-        .where(eq(issues.id, mapping.internalId));
-      return { outcome: "applied", issueId: mapping.internalId };
+        .update(processedEvents)
+        .set({
+          result: {
+            entityType: "issue",
+            externalId: event.externalId,
+            outcome: result.outcome,
+            ...(result.outcome === "applied" ? { issueId: result.issueId } : {}),
+          },
+        })
+        .where(eq(processedEvents.idempotencyKey, event.idempotencyKey));
     }
-
-    const [issue] = await tx
-      .insert(issues)
-      .values({
-        projectId: event.projectId,
-        sequenceId: event.sequenceId,
-        title: event.title,
-        body: event.body,
-      })
-      .returning({ id: issues.id });
-
-    if (!issue) {
-      throw new Error("Insert into issues returned no row");
-    }
-
-    await tx.insert(externalMappings).values({
-      connectionId: event.connectionId,
-      entityType: "issue",
-      externalId: event.externalId,
-      internalId: issue.id,
-      externalUpdatedAt: event.externalUpdatedAt,
-    });
-
-    return { outcome: "applied", issueId: issue.id };
+    return result;
   });
+}
+
+type Tx = Parameters<Parameters<typeof withTransaction>[1]>[0];
+
+async function applyInTransaction(tx: Tx, event: IssueEvent): Promise<ApplyResult> {
+  const inserted = await tx
+    .insert(processedEvents)
+    .values({ idempotencyKey: event.idempotencyKey, result: { entityType: "issue", externalId: event.externalId } })
+    .onConflictDoNothing()
+    .returning({ idempotencyKey: processedEvents.idempotencyKey });
+
+  if (inserted.length === 0) {
+    // Someone (maybe us, on a previous attempt; maybe a concurrent worker)
+    // already committed this exact event. Nothing left to do -- except
+    // count it. `duplicate_count + 1` is evaluated by Postgres under the
+    // row lock, so two simultaneous duplicates can't both read N and write
+    // N+1 (the lost-update bug a read-then-write in app code would have).
+    // This runs in the same transaction, so the return below commits it.
+    await tx
+      .update(processedEvents)
+      .set({ duplicateCount: sql`${processedEvents.duplicateCount} + 1` })
+      .where(eq(processedEvents.idempotencyKey, event.idempotencyKey));
+    return { outcome: "duplicate_skipped" };
+  }
+
+  const [mapping] = await tx
+    .select()
+    .from(externalMappings)
+    .where(
+      and(
+        eq(externalMappings.connectionId, event.connectionId),
+        eq(externalMappings.entityType, "issue"),
+        eq(externalMappings.externalId, event.externalId),
+      ),
+    );
+
+  if (mapping) {
+    const advanced = await tx
+      .update(externalMappings)
+      // Spread, don't assign: an event without a URL must not erase one
+      // we already have.
+      .set({
+        externalUpdatedAt: event.externalUpdatedAt,
+        ...(event.externalUrl ? { externalUrl: event.externalUrl } : {}),
+      })
+      .where(and(eq(externalMappings.id, mapping.id), lt(externalMappings.externalUpdatedAt, event.externalUpdatedAt)))
+      .returning({ id: externalMappings.id });
+
+    if (advanced.length === 0) {
+      // This event is older than the state we already have -- e.g.
+      // update(t1) arriving after update(t2) already applied. Applying it
+      // would silently revert the issue to stale content, so we drop it.
+      return { outcome: "stale_skipped" };
+    }
+
+    await tx
+      .update(issues)
+      .set({ title: event.title, body: event.body, updatedAt: new Date() })
+      .where(eq(issues.id, mapping.internalId));
+    return { outcome: "applied", issueId: mapping.internalId };
+  }
+
+  const [issue] = await tx
+    .insert(issues)
+    .values({
+      projectId: event.projectId,
+      sequenceId: event.sequenceId,
+      title: event.title,
+      body: event.body,
+    })
+    .returning({ id: issues.id });
+
+  if (!issue) {
+    throw new Error("Insert into issues returned no row");
+  }
+
+  await tx.insert(externalMappings).values({
+    connectionId: event.connectionId,
+    entityType: "issue",
+    externalId: event.externalId,
+    internalId: issue.id,
+    externalUpdatedAt: event.externalUpdatedAt,
+    externalUrl: event.externalUrl ?? null,
+  });
+
+  return { outcome: "applied", issueId: issue.id };
 }
