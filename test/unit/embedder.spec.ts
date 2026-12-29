@@ -26,6 +26,18 @@ describe("geminiEmbedder", () => {
     expect(sleep).toHaveBeenCalledWith(2_000);
   });
 
+  it("retries a timeout and a server error", async () => {
+    const send = jest
+      .fn<Promise<Response>, []>()
+      .mockRejectedValueOnce(new Error("The operation was aborted due to timeout"))
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(ok(1));
+    const embedder = geminiEmbedder({ apiKey: "k", fetch: send, sleep: async () => undefined });
+
+    expect(await embedder.embed(["a"], "document")).toEqual([vector(1)]);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
   it("reports other failures with the status", async () => {
     const embedder = geminiEmbedder({ apiKey: "k", fetch: async () => new Response("bad key", { status: 400 }) });
     await expect(embedder.embed(["a"], "query")).rejects.toThrow("400: bad key");

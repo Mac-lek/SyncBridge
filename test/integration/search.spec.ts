@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { answerQuestion } from "../../src/search/answer";
 import * as schema from "../../src/infra/db/schema";
 import { embedStaleIssues } from "../../src/search/embed-issues";
 import type { Embedder } from "../../src/search/embedder";
@@ -62,6 +63,29 @@ describe("issue embeddings and search", () => {
     await embedStaleIssues(db, fake);
     const hits = await searchIssues(db, fake, "why does login break?");
     expect(hits.map((h) => h.sequenceId)).toEqual([1, 2]);
+  });
+
+  it("can be limited to one project", async () => {
+    await embedStaleIssues(db, fake);
+    expect(await searchIssues(db, fake, "login", { project: "other/repo" })).toEqual([]);
+    expect(await searchIssues(db, fake, "login", { project: "acme/repo", limit: 1 })).toHaveLength(1);
+  });
+
+  it("keeps only claims that cite a retrieved issue", async () => {
+    await embedStaleIssues(db, fake);
+    const generator = {
+      generate: async () => ({
+        claims: [
+          { text: "Login is broken.", sources: [1, 99] },
+          { text: "Made up.", sources: [99] },
+          { text: "Uncited.", sources: [] },
+        ],
+      }),
+    };
+    const answer = await answerQuestion(db, fake, generator, "login");
+
+    expect(answer.claims).toEqual([{ text: "Login is broken.", sources: [1] }]);
+    expect(answer.sources).toMatchObject([{ n: 1, sequenceId: 1, body: "cannot login" }]);
   });
 
   it("re-embeds an issue after it is edited", async () => {

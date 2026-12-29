@@ -21,7 +21,7 @@ async function main() {
   try {
     const ranks: (number | null)[] = [];
     for (const { question, expected } of questions) {
-      const hits = (await searchIssues(db, embedder, question, 10)).filter((h) => h.project === project);
+      const hits = await searchIssues(db, embedder, question, { limit: 10, project });
       const results = hits.map((h) => h.sequenceId);
       const rank = rankOf(results, expected);
       ranks.push(rank);
