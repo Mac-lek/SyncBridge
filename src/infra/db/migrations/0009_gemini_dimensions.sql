@@ -1,0 +1,1 @@
+ALTER TABLE "issue_embeddings" ALTER COLUMN "embedding" SET DATA TYPE vector(1536);

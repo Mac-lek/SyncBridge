@@ -29,7 +29,7 @@ describe("importer: leases, fencing, and atomic commits", () => {
   let projectId: string;
 
   beforeAll(async () => {
-    container = await new PostgreSqlContainer("postgres:16").start();
+    container = await new PostgreSqlContainer("pgvector/pgvector:pg16").start();
     pool = new Pool({ connectionString: container.getConnectionUri() });
     db = drizzle(pool, { schema });
     await migrate(db, { migrationsFolder: "./src/infra/db/migrations" });

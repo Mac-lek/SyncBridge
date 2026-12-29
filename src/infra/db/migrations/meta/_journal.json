@@ -50,6 +50,27 @@
       "when": 1794302732000,
       "tag": "0006_grey_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798557409221,
+      "tag": "0007_enable_pgvector",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798557409926,
+      "tag": "0008_issue_embeddings",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798559103907,
+      "tag": "0009_gemini_dimensions",
+      "breakpoints": true
     }
   ]
 }
