@@ -11,6 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/infra/db/migrate.ts",
     "import": "tsx src/scripts/import-github.ts",
+    "embed": "tsx src/scripts/embed.ts",
+    "search": "tsx src/scripts/search.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

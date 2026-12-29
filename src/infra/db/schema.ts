@@ -9,6 +9,9 @@ import {
   unique,
   pgEnum,
   pgSequence,
+  vector,
+  index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 // --- Domain: the tiny internal tracker we're syncing GitHub into ---
@@ -188,4 +191,36 @@ export const importBatches = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique("uq_batch_job_seq").on(table.jobId, table.seq)],
+);
+
+// --- Search: vector embeddings of issues ---
+
+/** Must match the embedding model's output size. */
+export const EMBEDDING_DIMENSIONS = 1536;
+
+/**
+ * Derived data: every row can be rebuilt from `issues`. A long issue is split
+ * into several chunks, each with its own vector.
+ */
+export const issueEmbeddings = pgTable(
+  "issue_embeddings",
+  {
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    chunkIndex: integer("chunk_index").notNull(),
+    content: text("content").notNull(),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    /**
+     * Hash of the title and body these vectors were made from. When it no
+     * longer matches the issue, the vectors are stale (see embed-issues.ts).
+     */
+    sourceHash: text("source_hash").notNull(),
+    model: text("model").notNull(), // vectors from different models can't be compared
+    embeddedAt: timestamp("embedded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.issueId, table.chunkIndex] }),
+    index("issue_embeddings_hnsw").using("hnsw", table.embedding.op("vector_cosine_ops")),
+  ],
 );
